@@ -1,0 +1,1060 @@
+{
+  "name": "Groww Weekly Product Pulse - Public Demo",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "\nconst reviews = $input.all().map(item => item.json);\n\nconst BATCH_SIZE = 100;\nconst batches = [];\n\nfor (let i = 0; i < reviews.length; i += BATCH_SIZE) {\n  const batchReviews = reviews.slice(i, i + BATCH_SIZE);\n\n  batches.push({\n    json: {\n      batchNumber: Math.floor(i / BATCH_SIZE) + 1,\n      totalBatches: Math.ceil(reviews.length / BATCH_SIZE),\n      reviewCount: batchReviews.length,\n      reviews: batchReviews.map(r => ({\n        reviewId: r.reviewId,\n        content: r.content,\n        score: r.score,\n        at: r.at,\n        appVersion: r.appVersion\n      }))\n    }\n  });\n}\n\nreturn batches;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        -16
+      ],
+      "id": "6b12033c-e2f8-45db-b3c0-8072859b349f",
+      "name": "Code - split reviews into batches"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=\nYou are a customer feedback analyst working on Groww, an Indian investment platform.\n\nAnalyse the following batch of genuine Google Play Store reviews.\n\nBATCH NUMBER:\n{{ $json.batchNumber }}\n\nREVIEWS:\n{{ JSON.stringify($json.reviews) }}\n\nYOUR TASK:\n\n1. Identify a maximum of 5 distinct themes appearing in this batch.\n2. For each theme, provide:\n   - Theme name\n   - Brief explanation\n   - Number of reviews that appear to relate to it (estimate carefully)\n   - Sentiment: positive, negative, or mixed\n3. Identify reviews that mention fees, charges, brokerage, taxes, deductions, DP charges or other transaction costs.\n4. Explain the specific fee-related confusion or complaint, if one is evident.\n5. Extract up to 3 useful verbatim customer quotes that illustrate important themes. Include the reviewId for each quote.\n\nIMPORTANT RULES:\n\n- Analyse only the reviews provided.\n- Never invent, rewrite or improve customer quotes.\n- Preserve the exact original wording, spelling and grammar.\n- Every quote must have a reviewId that exists in the input.\n- Do not assume every mention of fees is confusion.\n- Do not invent a fee issue if none is evident.\n- Do not treat this batch's most common themes as the overall top themes.\n- Do not make assumptions about actual Groww pricing.\n- Distinguish complaints from suggestions and praise.\n- A single isolated complaint must not be classified as a recurring fee misunderstanding.\n- Track the number of distinct review IDs mentioning the same fee-related confusion.\n- Clearly distinguish an actual misunderstanding of a fee from dissatisfaction with the fee amount.\n- If the same confusion is not supported by at least two distinct reviews, do not classify it as recurring.\n\nReturn your findings in structured JSON with these fields:\n\n{\n  \"batch_number\": 1,\n  \"themes\": [\n    {\n      \"theme\": \"\",\n      \"description\": \"\",\n      \"review_count\": 0,\n      \"sentiment\": \"\"\n    }\n  ],\n  \"fee_related_reviews\": [\n    {\n      \"reviewId\": \"\",\n      \"issue\": \"\",\n      \"exact_quote\": \"\"\n    }\n  ],\n  \"illustrative_quotes\": [\n    {\n      \"reviewId\": \"\",\n      \"theme\": \"\",\n      \"quote\": \"\"\n    }\n  ],\n  \"batch_observation\": \"\"\n}\n",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        864,
+        224
+      ],
+      "id": "1b28078c-6e07-44ee-99db-65ba1f5fd967",
+      "name": "LLM - analyse reviews from each batch"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst results = $input.all().map(item => item.json);\n\nreturn [\n  {\n    json: {\n      totalBatchesAnalysed: results.length,\n      batchAnalyses: results,\n      combinedAnalysis: JSON.stringify(results)\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1056,
+        -32
+      ],
+      "id": "edc67bba-846e-46e1-b87b-fdaa5e211e21",
+      "name": "Code - combine analysis of all batches"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        832,
+        -16
+      ],
+      "id": "2db9941b-764f-485f-919c-6bcf4f26d1b1",
+      "name": "Loop - process one batch at a time"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "jVrhlJLuibAMYTrQ",
+          "mode": "list",
+          "cachedResultName": "Groww reviews",
+          "cachedResultUrl": "/projects/lXecYfirbpEKPR18/datatables/jVrhlJLuibAMYTrQ"
+        },
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        32,
+        0
+      ],
+      "id": "74dd5286-3d6b-4f24-8fb6-862184068d43",
+      "name": "Get row(s) - all reviews from data table"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "\n{\n  \"type\": \"object\",\n  \"properties\": {\n    \"batch_number\": {\n      \"type\": \"integer\"\n    },\n    \"themes\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"theme\": { \"type\": \"string\" },\n          \"description\": { \"type\": \"string\" },\n          \"review_count\": { \"type\": \"integer\" },\n          \"sentiment\": {\n            \"type\": \"string\",\n            \"enum\": [\"positive\", \"negative\", \"mixed\"]\n          }\n        },\n        \"required\": [\n          \"theme\",\n          \"description\",\n          \"review_count\",\n          \"sentiment\"\n        ]\n      }\n    },\n    \"fee_related_reviews\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"reviewId\": { \"type\": \"string\" },\n          \"issue\": { \"type\": \"string\" },\n          \"exact_quote\": { \"type\": \"string\" }\n        },\n        \"required\": [\"reviewId\", \"issue\", \"exact_quote\"]\n      }\n    },\n    \"illustrative_quotes\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"reviewId\": { \"type\": \"string\" },\n          \"theme\": { \"type\": \"string\" },\n          \"quote\": { \"type\": \"string\" }\n        },\n        \"required\": [\"reviewId\", \"theme\", \"quote\"]\n      }\n    },\n    \"batch_observation\": {\n      \"type\": \"string\"\n    }\n  },\n  \"required\": [\n    \"batch_number\",\n    \"themes\",\n    \"fee_related_reviews\",\n    \"illustrative_quotes\",\n    \"batch_observation\"\n  ]\n}\n"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1024,
+        448
+      ],
+      "id": "755daa98-278a-4282-8018-3be7794c2954",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "url": "https://groww.in/pricing?utm_source=chatgpt.com",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "source_pricing"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1264,
+        0
+      ],
+      "id": "890033a7-718d-4e65-b1a9-c06659be2183",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "url": "https://groww.in/help/payments-%26-withdrawals/payments-charges/apart-from-brokerage--what-fees-am-i-charged--93?utm_source=chatgpt.com",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "source_other_charges"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1264,
+        160
+      ],
+      "id": "2ae43622-9bb8-4f02-83fe-88d6ea918920",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {
+        "url": "https://groww.in/help/payments/payments-charges/what-are-dp-charges-depository-participant-charges-1?source=hns&utm_source=chatgpt.com",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "source_dp_charges"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1264,
+        320
+      ],
+      "id": "63cbc90d-51cd-4be7-8982-0c09679c1c69",
+      "name": "HTTP Request2"
+    },
+    {
+      "parameters": {
+        "url": "https://groww.in/help/pricing/brokerage-taxes/how-much-gst-is-charged?utm_source=chatgpt.com",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "source_gst"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1264,
+        480
+      ],
+      "id": "0d441615-719e-4b78-b7e9-55bde2d89ede",
+      "name": "HTTP Request3"
+    },
+    {
+      "parameters": {
+        "url": "https://groww.in/calculators/brokerage-calculator?utm_source=chatgpt.com",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "source_brokerage"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1264,
+        640
+      ],
+      "id": "03adf6c6-6cd7-4bad-8d13-c97a0f010993",
+      "name": "HTTP Request4"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "numberInputs": 6,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        1488,
+        -16
+      ],
+      "id": "2849d913-990c-4d8e-ae2f-456852abf4c7",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "\n{\n  \"type\": \"object\",\n  \"properties\": {\n    \"top_themes\": {\n      \"type\": \"array\",\n      \"items\": { \"type\": \"string\" }\n    },\n    \"weekly_pulse\": { \"type\": \"string\" },\n    \"identified_fee_issue\": { \"type\": \"string\" },\n    \"explanation_bullets\": {\n      \"type\": \"array\",\n      \"items\": { \"type\": \"string\" }\n    },\n    \"source_links\": {\n      \"type\": \"array\",\n      \"items\": { \"type\": \"string\" }\n    },\n    \"quotes\": {\n      \"type\": \"array\",\n      \"items\": { \"type\": \"string\" }\n    },\n    \"product_action_ideas\": {\n      \"type\": \"array\",\n      \"items\": { \"type\": \"string\" }\n    }\n  },\n  \"required\": [\n    \"top_themes\",\n    \"weekly_pulse\",\n    \"identified_fee_issue\",\n    \"explanation_bullets\",\n    \"source_links\",\n    \"quotes\",\n    \"product_action_ideas\"\n  ]\n}\n"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1984,
+        176
+      ],
+      "id": "4902028d-b5a0-407b-8ad3-34d6d412b0a4",
+      "name": "Structured Output Parser1"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=\nYou are a senior Product Manager at Groww.\n\nYou are given:\n1. Analysis of customer reviews from the past review period.\n2. Content retrieved from official Groww fee and pricing pages.\n\nREVIEW ANALYSIS:\n{{ $json.combinedAnalysis }}\n\nOFFICIAL GROWW SOURCES:\n{{ JSON.stringify($json.officialSources) }}\n\nGenerate TWO outputs.\n\nOUTPUT 1: WEEKLY PRODUCT PULSE\n\nRequirements:\n- Maximum 250 words.\n- Summarise the top 3 customer feedback themes across all reviews.\n- Include 3 exact customer quotes, with review IDs.\n- Include one key product observation.\n- Suggest exactly 3 actionable product improvements.\n- Distinguish evidence from interpretation.\n- Do not invent statistics or quotes.\n- Select source URLs ONLY from the official URLs supplied\n  in the officialSources input.\n- Do not generate, modify or guess URLs.\n- Select the two sources most relevant to the\n  identified fee issue.\n- A fee confusion can only be called recurring if the same misunderstanding is supported by at least 2 distinct review IDs within the selected 7-day review period.\n\nOUTPUT 2: CUSTOMER FEE EXPLAINER\n\nRequirements:\n- Address the actual recurring fee confusion found in the reviews.\n- Maximum 6 bullets.\n- Use neutral, simple, factual language.\n- Base every fee-related claim on the supplied official Groww sources.\n- Include 2 relevant official source URLs.\n- Include \"Last checked: {{ $now.toFormat('dd MMMM yyyy') }}\".\n- If no recurring fee confusion is supported by the reviews, explicitly say so. Do not manufacture one.\n- Select source URLs ONLY from the official URLs supplied\n  in the officialSources input.\n- Do not generate, modify or guess URLs.\n- Select the two sources most relevant to the\n  identified fee issue.\n- A fee confusion can only be called recurring if the same misunderstanding is supported by at least 2 distinct review IDs within the selected 7-day review period.\n- Do not treat a complaint about a fee amount as a misunderstanding of how the fee works.\n\nReturn structured JSON with:\n{\n  \"top_themes\": [],\n  \"weekly_pulse\": \"\",\n  \"identified_fee_issue\": \"\",\n  \"explanation_bullets\": [],\n  \"source_links\": [],\n  \"quotes\": [],\n  \"product_action_ideas\": []\n}\n",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1824,
+        -32
+      ],
+      "id": "bfdd7338-3dd9-4cef-a353-f333106507f7",
+      "name": "LLM - generate 2 final outputs"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nlet result = $input.first().json;\n\n// Unwrap nested output objects\nwhile (result && !result.weekly_pulse && result.output) {\n  result = result.output;\n}\n\n// Handle JSON returned as text\nif (typeof result === \"string\") {\n  result = JSON.parse(result);\n}\n\nconst pulse = typeof result.weekly_pulse === \"string\"\n  ? result.weekly_pulse\n  : \"\";\n\nconst bullets = Array.isArray(result.explanation_bullets)\n  ? result.explanation_bullets : [];\n\nconst links = Array.isArray(result.source_links)\n  ? result.source_links : [];\n\nconst quotes = Array.isArray(result.quotes)\n  ? result.quotes : [];\n\nconst themes = Array.isArray(result.top_themes)\n  ? result.top_themes : [];\n\nconst ideas = Array.isArray(result.product_action_ideas)\n  ? result.product_action_ideas : [];\n\nconst wordCount = pulse.trim().split(/\\s+/).filter(Boolean).length;\n\nconst checks = {\n  pulseWithin250Words: wordCount > 0 && wordCount <= 250,\n  maximum6FeeBullets: bullets.length > 0 && bullets.length <= 6,\n  exactly2SourceLinks: links.length === 2,\n  exactly3Quotes: quotes.length === 3,\n  exactly3TopThemes: themes.length === 3,\n  exactly3ProductIdeas: ideas.length === 3,\n  hasFeeIssueField: typeof result.identified_fee_issue === \"string\"\n    && result.identified_fee_issue.trim().length > 0\n};\n\nconst passed = Object.values(checks).every(Boolean);\n\nreturn [{\n  json: {\n    ...result,\n    validation: {\n      passed,\n      checks,\n      pulseWordCount: wordCount\n    },\n    approvalStatus: passed ? \"PENDING_APPROVAL\" : \"NEEDS_CORRECTION\"\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2128,
+        -32
+      ],
+      "id": "81ba7651-2a06-4274-bfa2-490f59af0add",
+      "name": "Code - validation of formatting and counts"
+    },
+    {
+      "parameters": {
+        "errorMessage": "Product Pulse validation failed. Review and correct the generated output before approval."
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2496,
+        144
+      ],
+      "id": "c9cdeb91-3360-4430-979a-6afce995b362",
+      "name": "Stop and Error"
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ 'Weekly Product Pulse + Customer Clarification — ' + $now.toFormat('dd MMM yyyy') }}",
+        "message": "=\nHi,\n\nPlease find this week's Groww Product Pulse and Customer Fee Explainer below.\n\n----------------------------------------\nWEEKLY PRODUCT PULSE\n----------------------------------------\n\nTOP 3 THEMES\n{{ $('Code - validation of formatting and counts').first().json.top_themes.join('\\n') }}\n\nSUMMARY AND KEY OBSERVATIONS\n{{ $('Code - validation of formatting and counts').first().json.weekly_pulse }}\n\nCUSTOMER QUOTES\n{{ $('Code - validation of formatting and counts').first().json.quotes.join('\\n') }}\n\nRECOMMENDED PRODUCT ACTIONS\n{{ $('Code - validation of formatting and counts').first().json.product_action_ideas.join('\\n') }}\n\nIDENTIFIED FEE ISSUE\n{{ $('Code - validation of formatting and counts').first().json.identified_fee_issue }}\n\n----------------------------------------\nCUSTOMER FEE EXPLANATION\n----------------------------------------\n\n{{ $('Code - validation of formatting and counts').first().json.explanation_bullets.join('\\n') }}\n\nSOURCE LINKS\n{{ $('Code - validation of formatting and counts').first().json.source_links.join('\\n') }}\n\nLast checked: {{ $now.toFormat('dd MMMM yyyy') }}\n\n----------------------------------------\nThis is an AI-generated draft for review. It has not been sent.\n",
+        "options": {
+          "sendTo": "YOUR_EMAIL_ADDRESS@example.com"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        3232,
+        -64
+      ],
+      "id": "bb15bd46-5dd9-45d0-aadb-4632a71944d9",
+      "name": "Create a draft",
+      "webhookId": "519d5323-fb75-4b47-a47c-f6d3972d68e4",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "hZMfNClbKunFilYk",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "3380e95a-7fe0-42f4-9c2b-9ffe4c70ba18",
+              "leftValue": "={{ $json.validation.passed }}",
+              "rightValue": "=",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2304,
+        -32
+      ],
+      "id": "e27dd313-b74b-424d-9fda-39127d17265b",
+      "name": "If - validation passed?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "6884c8ad-2c67-4c12-aa95-395552be344b",
+              "leftValue": "={{ $json.Decision }}",
+              "rightValue": "Approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2864,
+        -48
+      ],
+      "id": "2393e066-195f-4c5a-8f0b-80277c0fe6f7",
+      "name": "If - human approves?"
+    },
+    {
+      "parameters": {
+        "errorMessage": "Human did not approve."
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3232,
+        128
+      ],
+      "id": "58fc68a2-0612-429a-a95b-a7054764fbce",
+      "name": "Stop and Error1"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "https://docs.google.com/document/d/YOUR_GOOGLE_DOC_ID/edit",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "insert",
+              "text": "=\n={{\n'GROWW WEEKLY PRODUCT PULSE\\n\\n' +\n'Date: ' + $now.toFormat('dd MMMM yyyy') + '\\n\\n' +\n'TOP 3 THEMES\\n' +\n$('Code - validation of formatting and counts').first().json.top_themes.join('\\n') +\n'\\n\\nCUSTOMER QUOTES\\n' +\n$('Code - validation of formatting and counts').first().json.quotes.join('\\n') +\n'\\n\\nWEEKLY PRODUCT PULSE\\n' +\n$('Code - validation of formatting and counts').first().json.weekly_pulse +\n'\\n\\nRECOMMENDED PRODUCT ACTIONS\\n' +\n$('Code - validation of formatting and counts').first().json.product_action_ideas.join('\\n') +\n'\\n\\nIDENTIFIED FEE ISSUE\\n' +\n$('Code - validation of formatting and counts').first().json.identified_fee_issue +\n'\\n\\nCUSTOMER FEE EXPLANATION\\n' +\n$('Code - validation of formatting and counts').first().json.explanation_bullets.join('\\n') +\n'\\n\\nSOURCE LINKS\\n' +\n$('Code - validation of formatting and counts').first().json.source_links.join('\\n') +\n'\\n\\n----------------------------------------\\n\\n'\n}}\n"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        3056,
+        -64
+      ],
+      "id": "3a8d1db0-e30f-433c-a2c6-12ac73f63e44",
+      "name": "Update a document",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "REDACTED",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "errorMessage": "No reviews found in the Groww reviews dataset. Please check that the CSV has been imported into the data table."
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        608,
+        192
+      ],
+      "id": "c83d253f-c7f1-4de2-8ec7-792498bcf635",
+      "name": "Stop and Error2"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\nconst preview = `\nGROWW WEEKLY PRODUCT PULSE\n\nTOP 3 THEMES\n${data.top_themes.join('\\n')}\n\nWEEKLY PRODUCT PULSE\n${data.weekly_pulse}\n\nIDENTIFIED FEE ISSUE\n${data.identified_fee_issue}\n\nCUSTOMER FEE EXPLANATION\n${data.explanation_bullets.join('\\n')}\n\nSOURCE LINKS\n${data.source_links.join('\\n')}\n`;\n\nreturn [{\n  json: {\n    ...data,\n    approvalPreview: preview\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2496,
+        -48
+      ],
+      "id": "b26937c2-846c-4fab-917a-dee55f14ef44",
+      "name": "Code - prepare approval preview"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "ed532d7e-33dc-4722-b0fc-7b9f7f9d89bf",
+              "leftValue": "={{ $input.all().length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        384,
+        0
+      ],
+      "id": "b56390c5-413e-4f06-9a23-d276e7bc6b6f",
+      "name": "If - any reviews available?"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst data = $input.first().json;\n\nfunction cleanHtml(value) {\n  if (typeof value !== 'string') {\n    return JSON.stringify(value ?? '');\n  }\n\n  return value\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&nbsp;/gi, ' ')\n    .replace(/&amp;/gi, '&')\n    .replace(/&quot;/gi, '\"')\n    .replace(/&#39;/gi, \"'\")\n    .replace(/&lt;/gi, '<')\n    .replace(/&gt;/gi, '>')\n    .replace(/\\s+/g, ' ')\n    .trim()\n    .slice(0, 20000);\n}\n\nconst sourceFields = [\n  'source_pricing',\n  'source_other_charges',\n  'source_dp_charges',\n  'source_gst',\n  'source_brokerage'\n];\n\nconst sourceUrls = {\n  source_pricing: \"https://groww.in/pricing\",\n  source_other_charges: \"https://groww.in/help/payments-%26-withdrawals/payments-charges/apart-from-brokerage--what-fees-am-i-charged--93\",\n  source_dp_charges: \"https://groww.in/help/payments/payments-charges/what-are-dp-charges-depository-participant-charges-1\",\n  source_gst: \"https://groww.in/help/pricing/brokerage-taxes/how-much-gst-is-charged\",\n  source_brokerage: \"https://groww.in/calculators/brokerage-calculator\"\n};\n\nconst officialSources = sourceFields.map(field => ({\n  source: field,\n  url: sourceUrls[field],\n  content: cleanHtml(data[field])\n}));\n\nreturn [{\n  json: {\n    combinedAnalysis: data.combinedAnalysis,\n    officialSources\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1648,
+        -32
+      ],
+      "id": "caa62112-808f-4da3-952e-a5109ff52db7",
+      "name": "Code - combine batches analysis"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst rows = $input.all().map(item => item.json);\n\n// Parse review dates\nconst datedRows = rows\n  .map(row => ({\n    row,\n    timestamp: Date.parse(row.at)\n  }))\n  .filter(item => Number.isFinite(item.timestamp));\n\nif (datedRows.length === 0) {\n  throw new Error(\"No valid review dates found in the dataset.\");\n}\n\n// Find the latest review date in the CSV\nconst latestTimestamp = Math.max(\n  ...datedRows.map(item => item.timestamp)\n);\n\nconst latestDate = new Date(latestTimestamp);\n\n// Use the latest review's calendar date as the end date\nconst endExclusive = Date.UTC(\n  latestDate.getUTCFullYear(),\n  latestDate.getUTCMonth(),\n  latestDate.getUTCDate() + 1\n);\n\n// Select the latest 7 calendar days, inclusive\nconst startInclusive = endExclusive - (7 * 24 * 60 * 60 * 1000);\n\nconst selectedReviews = datedRows.filter(item =>\n  item.timestamp >= startInclusive &&\n  item.timestamp < endExclusive\n);\n\nconsole.log({\n  totalReviews: rows.length,\n  selectedReviews: selectedReviews.length,\n  reviewPeriodStart: new Date(startInclusive).toISOString().slice(0, 10),\n  reviewPeriodEnd: new Date(endExclusive - 1).toISOString().slice(0, 10)\n});\n\nreturn selectedReviews.map(item => ({\n  json: item.row\n}));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "ba7e01ec-2ff6-470e-b8f5-f0b4e071b227",
+      "name": "Code - select latest 7 days of reviews"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1792,
+        176
+      ],
+      "id": "70abe9eb-dcb3-48c4-aca5-a3d8f157782d",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "REDACTED",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        752,
+        432
+      ],
+      "id": "b652a189-829d-4541-a861-947aaa8f9fb7",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "REDACTED",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "formTitle": "Groww Weekly Product Pulse",
+        "formDescription": "Run an AI-powered analysis of the latest 7 days of Groww customer reviews. Review the generated insights and approve the outputs before they are added to Google Docs and Gmail.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Before submitting",
+              "fieldType": "checkbox",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "I understand that approving this analysis will add an entry to the project Google Doc and create a Gmail draft."
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "buttonLabel": "Run Product Analysis",
+          "path": "groww-product-pulse-demo"
+        }
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.7,
+      "position": [
+        -144,
+        0
+      ],
+      "id": "6e5c0800-abaf-4d4a-859e-338aa8edeaa6",
+      "name": "On form submission",
+      "webhookId": "f47ab817-b605-4fe2-bc32-12590fb7b6f3"
+    },
+    {
+      "parameters": {
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Decision",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Approve"
+                  },
+                  {
+                    "option": "Reject"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Feedback / Changes Required"
+            }
+          ]
+        },
+        "options": {
+          "formTitle": "Review Weekly Product Pulse",
+          "formDescription": "=={{\n'Review the generated Product Pulse and customer fee explanation below.\\n\\n' +\n$input.first().json.approvalPreview +\n'\\n\\nPlease review the content before choosing Approve or Reject.'\n}}",
+          "buttonLabel": "Submit Decision"
+        }
+      },
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.6,
+      "position": [
+        2688,
+        -48
+      ],
+      "id": "6b188c21-d997-4587-ad6c-60120c984db2",
+      "name": "Form - human approval",
+      "webhookId": "8746d24a-49c9-4147-99f8-9cd0db4ace58"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Analysis Rejected",
+        "completionMessage": "You rejected this analysis. No Google Docs entry or Gmail draft was created.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.6,
+      "position": [
+        3056,
+        128
+      ],
+      "id": "a5309c8f-4d6f-467e-998c-2abee7b0ac8d",
+      "name": "Form - ends when human rejects",
+      "webhookId": "10338a63-25fd-4eea-a452-cec3432ebae7"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Product Pulse Approved",
+        "completionMessage": "Your approval was successful. The weekly Product Pulse has been added to the project Google Doc and a Gmail draft has been created. The email has not been sent.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.6,
+      "position": [
+        3392,
+        -64
+      ],
+      "id": "ee4d7f10-b96d-450d-ab87-e199429f60b9",
+      "name": "Form - ends when human approves",
+      "webhookId": "5eb8c21b-b199-4637-aba9-082fa08cc330"
+    }
+  ],
+  "pinData": {
+    "LLM - generate 2 final outputs": [
+      {
+        "json": {
+          "output": {
+            "top_themes": [
+              "General praise: easy-to-use UI and onboarding",
+              "Performance & trade execution issues (lags, freezes, order modifications)",
+              "Fees & charge transparency (hidden charges, DP/GST, perceived unexpected deductions)"
+            ],
+            "weekly_pulse": "Summary (top 3 themes): 1) Many users praise Groww’s simplicity and clean UI. 2) A meaningful minority report trade execution and stability problems (lags, failed modifications) that caused losses. 3) Recurring user complaints focus on fees and perceived hidden charges at exit (DP / contract-note items / GST / deductions).\nEvidence: exact customer quotes — (efa7c9e6-984b-4e65-b30c-00dd2aea485d) \"The modification of Target and Stop loss feature is a scam. Even when you update the target in a trade, they will not modify it but place a new order and it will also get executed even when your modified target hits. I will mail to the consumer forum because you are misleading the consumers.\", (a8185ee1-931e-4d56-94e8-47edfc938a99) \"clean UI but they play a dirty trick to scam new users/investors by not showing DP charges while selling a stock...\", (fab2ea5f-9531-47d0-9a1e-664ec78be738) \"Groww is deducting money with excuse of technical glitche...\"\nInterpretation: the dominant product risk this week is perceived fee opacity at trade exit (DP/GST/other sell-side deductions) combined with reliability issues for active traders; both drive distrust and support requests.\nKey product observation: fee-display gaps on sell/exit flows and order/contract-note visibility are triggering repeated \"hidden charges\" complaints.\n3 recommended actions (below) target clarity and trust restoration.",
+            "identified_fee_issue": "Recurring customer confusion about sell-side DP / exit charges and a perception that DP and related charges are not displayed clearly (multiple reviews refer to “hidden charges” or DP charges not shown when selling).",
+            "explanation_bullets": [
+              "When you sell shares on Groww a DP (depository participant) charge applies; Groww’s help page lists the combined amounts for debit (sell) transactions (e.g., Depository ₹3.50 + Groww ₹16.50 = ₹20.00 for male investors on debit ≥ ₹100). Source: Groww DP charges page.",
+              "Groww’s pricing page also lists DP charges and other regulatory/statutory charges (STT, stamp duty, exchange charges) that apply to transactions; these add on top of brokerage and are shown in pricing details.",
+              "GST at 18% applies on brokerage, DP charges and other listed charges; GST is added on top of those fees.",
+              "For small sell values (<₹100) Groww waives its DP fee and only depository charges apply (per the DP charges help page).",
+              "If you are seeing deductions you don’t expect, check the sell transaction’s contract note and the order details where statutory charges, DP and GST are recorded (Groww pricing & DP pages explain these line items).",
+              "Last checked: 30 November 2026"
+            ],
+            "source_links": [
+              "https://groww.in/help/payments/payments-charges/what-are-dp-charges-depository-participant-charges-1",
+              "https://groww.in/pricing"
+            ],
+            "quotes": [
+              "efa7c9e6-984b-4e65-b30c-00dd2aea485d: \"The modification of Target and Stop loss feature is a scam. Even when you update the target in a trade, they will not modify it but place a new order and it will also get executed even when your modified target hits. I will mail to the consumer forum because you are misleading the consumers.\"",
+              "a8185ee1-931e-4d56-94e8-47edfc938a99: \"clean UI but they play a dirty trick to scam new users/investors by not showing DP charges while selling a stock instead they just add a small text to check contract note for full charges which is most cases is very high as compared to charges shown in the charges summary when selling...\"",
+              "fab2ea5f-9531-47d0-9a1e-664ec78be738: \"Groww is deducting money with excuse of technical glitche. Today in times of India read the article and court order groww to return customer witha additional 6% interest rate. why so? please mail everyone registered with groww. otherwise it's dangerous to invest via groww.\""
+            ],
+            "product_action_ideas": [
+              "Show an explicit DP & GST line-item preview on the sell-confirmation screen and in the pre-trade cost estimator (itemise: Groww fee, depository fee, GST, stamp duty, STT).",
+              "Add an inline tooltip/link on the sell flow to the DP charges help page and surface the exact contract-note breakdown immediately after trade execution (and in order history).",
+              "Implement a 'charges reconciliation' view in the order/positions screen that maps each executed trade to contract-note line items and a short plain-language explanation of why each fee was applied."
+            ]
+          }
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Code - split reviews into batches": {
+      "main": [
+        [
+          {
+            "node": "Loop - process one batch at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM - analyse reviews from each batch": {
+      "main": [
+        [
+          {
+            "node": "Loop - process one batch at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop - process one batch at a time": {
+      "main": [
+        [
+          {
+            "node": "Code - combine analysis of all batches",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "LLM - analyse reviews from each batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) - all reviews from data table": {
+      "main": [
+        [
+          {
+            "node": "Code - select latest 7 days of reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "LLM - analyse reviews from each batch",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request2": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Code - combine analysis of all batches": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request3",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "HTTP Request3": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "HTTP Request4": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 5
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Code - combine batches analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser1": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "LLM - generate 2 final outputs",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM - generate 2 final outputs": {
+      "main": [
+        [
+          {
+            "node": "Code - validation of formatting and counts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - validation of formatting and counts": {
+      "main": [
+        [
+          {
+            "node": "If - validation passed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If - validation passed?": {
+      "main": [
+        [
+          {
+            "node": "Code - prepare approval preview",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop and Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If - human approves?": {
+      "main": [
+        [
+          {
+            "node": "Update a document",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Form - ends when human rejects",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update a document": {
+      "main": [
+        [
+          {
+            "node": "Create a draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - prepare approval preview": {
+      "main": [
+        [
+          {
+            "node": "Form - human approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If - any reviews available?": {
+      "main": [
+        [
+          {
+            "node": "Code - split reviews into batches",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop and Error2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - combine batches analysis": {
+      "main": [
+        [
+          {
+            "node": "LLM - generate 2 final outputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - select latest 7 days of reviews": {
+      "main": [
+        [
+          {
+            "node": "If - any reviews available?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "LLM - generate 2 final outputs",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "LLM - analyse reviews from each batch",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) - all reviews from data table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a draft": {
+      "main": [
+        [
+          {
+            "node": "Form - ends when human approves",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Form - human approval": {
+      "main": [
+        [
+          {
+            "node": "If - human approves?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Form - ends when human rejects": {
+      "main": [
+        [
+          {
+            "node": "Stop and Error1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "67617bb8-efae-417b-be91-f2e9d947d248",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "20b5f566ea127394a2c7139bdd28a423681b741757983ec03f60de3f1a7e265b"
+  },
+  "nodeGroups": [],
+  "id": "0BZ2Lw96nVddp8D7",
+  "tags": []
+}
